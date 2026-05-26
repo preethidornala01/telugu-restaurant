@@ -35,19 +35,18 @@ router.post('/', async (req, res) => {
   const userId = getOptionalUserId(req)
 
   try {
-    const isMock = process.env.SUPABASE_URL === 'https://your-project.supabase.co' || (userId && userId.startsWith('mock-'))
+    const isMock = !supabase || process.env.SUPABASE_URL === 'https://your-project.supabase.co' || (userId && userId.startsWith('mock-'))
 
     if (!isMock) {
       const { data: newReservation, error } = await supabase
         .from('reservations')
         .insert([{
-          user_id: userId,
-          name,
+          customer_name: name,
           email,
           phone,
-          date,
-          time,
-          guests,
+          reservation_date: date,
+          reservation_time: time,
+          guests: parseInt(guests, 10),
           status: 'Pending'
         }])
         .select()
@@ -82,13 +81,13 @@ router.post('/', async (req, res) => {
 // GET /api/reservations (Get user's reservations - auth required)
 router.get('/', auth, async (req, res) => {
   try {
-    const isMock = process.env.SUPABASE_URL === 'https://your-project.supabase.co' || req.user.id.startsWith('mock-')
+    const isMock = !supabase || process.env.SUPABASE_URL === 'https://your-project.supabase.co' || req.user.id.startsWith('mock-')
 
     if (!isMock) {
       const { data: userReservations, error } = await supabase
         .from('reservations')
         .select('*')
-        .eq('user_id', req.user.id)
+        .eq('email', req.user.email)
         .order('created_at', { ascending: false })
 
       if (error) throw error
@@ -101,7 +100,7 @@ router.get('/', auth, async (req, res) => {
 
   // Local Memory Fallback
   const userReservations = mockReservations
-    .filter(r => r.user_id === req.user.id)
+    .filter(r => r.email === req.user.email)
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
 
   res.json(userReservations)
