@@ -19,7 +19,7 @@ router.post('/register', async (req, res) => {
   }
 
   try {
-    const isMock = process.env.SUPABASE_URL === 'https://your-project.supabase.co'
+    const isMock = !supabase || process.env.SUPABASE_URL === 'https://your-project.supabase.co'
 
     if (!isMock) {
       // 1. Check if user exists in Supabase
@@ -37,20 +37,20 @@ router.post('/register', async (req, res) => {
       const salt = await bcrypt.genSalt(10)
       const passwordHash = await bcrypt.hash(password, salt)
 
-      // 3. Save to Supabase
+      // 3. Save to Supabase using 'name' and 'password' columns
       const { data: newUser, error } = await supabase
         .from('users')
-        .insert([{ email, password_hash: passwordHash, full_name: fullName }])
+        .insert([{ email, password: passwordHash, name: fullName }])
         .select()
         .single()
 
       if (error) throw error
 
       // 4. Generate JWT
-      const payload = { id: newUser.id, email: newUser.email, fullName: newUser.full_name }
+      const payload = { id: newUser.id, email: newUser.email, fullName: newUser.name }
       const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' })
 
-      return res.status(201).json({ token, user: { id: newUser.id, email: newUser.email, fullName: newUser.full_name } })
+      return res.status(201).json({ token, user: { id: newUser.id, email: newUser.email, fullName: newUser.name } })
     }
   } catch (err) {
     console.error('Supabase Register Error (switching to local memory fallback):', err.message)
@@ -67,15 +67,15 @@ router.post('/register', async (req, res) => {
   const newUser = {
     id: `mock-user-${Date.now()}`,
     email,
-    password_hash: passwordHash,
-    full_name: fullName
+    password: passwordHash,
+    name: fullName
   }
   mockUsers.push(newUser)
 
-  const payload = { id: newUser.id, email: newUser.email, fullName: newUser.full_name }
+  const payload = { id: newUser.id, email: newUser.email, fullName: newUser.name }
   const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' })
 
-  res.status(201).json({ token, user: { id: newUser.id, email: newUser.email, fullName: newUser.full_name } })
+  res.status(201).json({ token, user: { id: newUser.id, email: newUser.email, fullName: newUser.name } })
 })
 
 // POST /api/auth/login
@@ -87,7 +87,7 @@ router.post('/login', async (req, res) => {
   }
 
   try {
-    const isMock = process.env.SUPABASE_URL === 'https://your-project.supabase.co'
+    const isMock = !supabase || process.env.SUPABASE_URL === 'https://your-project.supabase.co'
 
     if (!isMock) {
       // 1. Find user in Supabase
@@ -102,16 +102,16 @@ router.post('/login', async (req, res) => {
       }
 
       // 2. Validate password
-      const isMatch = await bcrypt.compare(password, user.password_hash)
+      const isMatch = await bcrypt.compare(password, user.password)
       if (!isMatch) {
         return res.status(400).json({ error: 'Invalid credentials' })
       }
 
       // 3. Generate JWT
-      const payload = { id: user.id, email: user.email, fullName: user.full_name }
+      const payload = { id: user.id, email: user.email, fullName: user.name }
       const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' })
 
-      return res.json({ token, user: { id: user.id, email: user.email, fullName: user.full_name } })
+      return res.json({ token, user: { id: user.id, email: user.email, fullName: user.name } })
     }
   } catch (err) {
     console.error('Supabase Login Error (switching to local memory fallback):', err.message)
@@ -123,31 +123,31 @@ router.post('/login', async (req, res) => {
     return res.status(400).json({ error: 'Invalid credentials (mock database)' })
   }
 
-  const isMatch = await bcrypt.compare(password, user.password_hash)
+  const isMatch = await bcrypt.compare(password, user.password)
   if (!isMatch) {
     return res.status(400).json({ error: 'Invalid credentials (mock database)' })
   }
 
-  const payload = { id: user.id, email: user.email, fullName: user.full_name }
+  const payload = { id: user.id, email: user.email, fullName: user.name }
   const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' })
 
-  res.json({ token, user: { id: user.id, email: user.email, fullName: user.full_name } })
+  res.json({ token, user: { id: user.id, email: user.email, fullName: user.name } })
 })
 
 // GET /api/auth/me
 router.get('/me', auth, async (req, res) => {
   try {
-    const isMock = process.env.SUPABASE_URL === 'https://your-project.supabase.co' || req.user.id.startsWith('mock-')
+    const isMock = !supabase || process.env.SUPABASE_URL === 'https://your-project.supabase.co' || req.user.id.startsWith('mock-')
 
     if (!isMock) {
       const { data: user, error } = await supabase
         .from('users')
-        .select('id, email, full_name')
+        .select('id, email, name')
         .eq('id', req.user.id)
         .maybeSingle()
 
       if (user) {
-        return res.json({ id: user.id, email: user.email, fullName: user.full_name })
+        return res.json({ id: user.id, email: user.email, fullName: user.name })
       }
     }
   } catch (err) {
